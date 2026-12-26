@@ -1,6 +1,6 @@
 // -----------------------------------------------------------------------------
-// Device type: SMART MAILBOX. One device per configured mailbox, read by
-// polling the SecurPost cloud. State changes fire scene triggers.
+// Device type: SMART MAILBOX. One device per mailbox of the SecurPost account,
+// read by polling the SecurPost cloud. State changes fire scene triggers.
 // -----------------------------------------------------------------------------
 
 import {
@@ -9,13 +9,22 @@ import {
   DEVICE_FEATURE_TYPES,
   DEVICE_FEATURE_UNITS,
   DEVICE_POLL_FREQUENCIES,
+  DEVICE_TRANSPORTS,
 } from '@gladysassistant/integration-sdk';
-import { fetchMailbox } from '../securpost.js';
+import { SecurPostError } from '../errors.js';
 
 const DEVICE_TYPE = 'mailbox';
 const logger = createLogger({ name: DEVICE_TYPE });
 
-export const FEATURE = { MAIL: 'mail', DOOR: 'door', BATTERY: 'battery' };
+// Feature keys. Keys are forever.
+export const FEATURE = {
+  MAIL: 'mail',
+  COUNT: 'count',
+  CONTENT: 'content',
+  DOOR: 'door',
+  BATTERY: 'battery',
+  BATTERY_LOW: 'battery_low',
+};
 
 // Scene trigger keys, declared in the manifest. Keys are forever.
 export const MAIL_DELIVERED_TRIGGER = 'mail_delivered';
@@ -23,19 +32,39 @@ export const MAILBOX_EMPTIED_TRIGGER = 'mailbox_emptied';
 export const BATTERY_LOW_TRIGGER = 'battery_low';
 export const MAILBOX_DISCONNECTED_TRIGGER = 'mailbox_disconnected';
 
-// Last state seen by a poll, per mailbox: events fire on a TRANSITION only.
-// { mailPresent, batteryLow, disconnected }
-const lastPolled = new Map();
-// Last read of any kind (poll, refresh), for the widget.
-let lastRead = null;
+const sensor = (ids, key, name, category, type, max) => ({
+  name,
+  external_id: ids.feature(key),
+  category,
+  type,
+  min: 0,
+  max,
+  read_only: true,
+  has_feedback: false,
+  keep_history: true,
+});
 
-export function getLastRead() {
-  return lastRead;
-}
-
-export function resetMailboxState() {
-  lastPolled.clear();
-  lastRead = null;
+/** The triggers of a transition. `before` is undefined on the very first poll. */
+function transitions(before, state) {
+  if (before === undefined) {
+    return [];
+  }
+  const triggers = [];
+  // On the count, not on "is there mail": a second delivery in a box that was
+  // not emptied is a delivery too.
+  if (state.mailCount > before.mailCount) {
+    triggers.push(MAIL_DELIVERED_TRIGGER);
+  } else if (state.mailCount === 0 && before.mailCount > 0) {
+    triggers.push(MAILBOX_EMPTIED_TRIGGER);
+  }
+  // Only the bad transition fires: recovering is not an alert.
+  if (state.batteryLow && !before.batteryLow) {
+    triggers.push(BATTERY_LOW_TRIGGER);
+  }
+  if (state.disconnected && !before.disconnected) {
+    triggers.push(MAILBOX_DISCONNECTED_TRIGGER);
+  }
+  return triggers;
 }
 
 export const mailbox = {
@@ -47,129 +76,132 @@ export const mailbox = {
     MAILBOX_DISCONNECTED_TRIGGER,
   ],
 
-  // The platform id is the mailbox id the user copied from SecurPost.
-  deviceExternalId(gladys, config) {
-    return gladys.externalIds(DEVICE_TYPE, config.mailbox_id).device;
+  // The platform id is the `id` of the mailbox in the SecurPost API.
+  deviceExternalId(gladys, id) {
+    return gladys.externalIds(DEVICE_TYPE, id).device;
   },
 
-  featureId(gladys, config, name) {
-    return gladys.externalIds(DEVICE_TYPE, config.mailbox_id).feature(name);
+  owns(gladys, externalId) {
+    return externalId.startsWith(gladys.externalId(`${DEVICE_TYPE}:`));
   },
 
-  buildDevice(gladys, config) {
-    const ids = gladys.externalIds(DEVICE_TYPE, config.mailbox_id);
+  buildDevice(gladys, state) {
+    const ids = gladys.externalIds(DEVICE_TYPE, state.id);
+    const { SENSOR, TEXT, BATTERY, BATTERY_LOW, INPUT } = DEVICE_FEATURE_TYPES;
+    const CATEGORY = DEVICE_FEATURE_CATEGORIES;
     return {
-      name: 'SecurPost mailbox',
+      name: state.name || 'SecurPost mailbox',
       external_id: ids.device,
       should_poll: true,
       poll_frequency: DEVICE_POLL_FREQUENCIES.EVERY_MINUTES,
       features: [
+        // Gladys has no mailbox category: `input` is its generic on/off input.
+        sensor(ids, FEATURE.MAIL, 'Mail present', CATEGORY.INPUT, INPUT.BINARY, 1),
+        sensor(ids, FEATURE.COUNT, 'Mail waiting', CATEGORY.COUNTER_SENSOR, SENSOR.INTEGER, 100),
+        sensor(ids, FEATURE.CONTENT, 'Content', CATEGORY.TEXT, TEXT.TEXT, 0),
+        sensor(ids, FEATURE.DOOR, 'Door open', CATEGORY.OPENING_SENSOR, SENSOR.BINARY, 1),
         {
-          name: 'Mail present',
-          external_id: ids.feature(FEATURE.MAIL),
-          category: DEVICE_FEATURE_CATEGORIES.MOTION_SENSOR,
-          type: DEVICE_FEATURE_TYPES.SENSOR.BINARY,
-          min: 0,
-          max: 1,
-          read_only: true,
-          has_feedback: false,
-          keep_history: true,
-        },
-        {
-          name: 'Door open',
-          external_id: ids.feature(FEATURE.DOOR),
-          category: DEVICE_FEATURE_CATEGORIES.OPENING_SENSOR,
-          type: DEVICE_FEATURE_TYPES.SENSOR.BINARY,
-          min: 0,
-          max: 1,
-          read_only: true,
-          has_feedback: false,
-          keep_history: true,
-        },
-        {
-          name: 'Battery',
-          external_id: ids.feature(FEATURE.BATTERY),
-          category: DEVICE_FEATURE_CATEGORIES.BATTERY,
-          type: DEVICE_FEATURE_TYPES.BATTERY.INTEGER,
+          ...sensor(ids, FEATURE.BATTERY, 'Battery', CATEGORY.BATTERY, BATTERY.INTEGER, 100),
           unit: DEVICE_FEATURE_UNITS.PERCENT,
-          min: 0,
-          max: 100,
-          read_only: true,
-          has_feedback: false,
-          keep_history: true,
         },
+        sensor(
+          ids,
+          FEATURE.BATTERY_LOW,
+          'Battery low',
+          CATEGORY.BATTERY_LOW,
+          BATTERY_LOW.BINARY,
+          1,
+        ),
       ],
     };
   },
 
-  actions: {
-    async test_connection(gladys, { config, fetchImpl }) {
-      const state = await fetchMailbox(config, fetchImpl);
-      return {
-        en: `SecurPost OK: ${state.mailPresent ? 'there is mail' : 'the mailbox is empty'}.`,
-        fr: `SecurPost OK : ${state.mailPresent ? 'du courrier est présent' : 'la boîte est vide'}.`,
-        de: `SecurPost OK: ${state.mailPresent ? 'Post vorhanden' : 'der Briefkasten ist leer'}.`,
-        es: `SecurPost OK: ${state.mailPresent ? 'hay correo' : 'el buzón está vacío'}.`,
-      };
-    },
-  },
-
   /**
-   * Read the mailbox and publish its states. `emitEvents: false` is used by
-   * the scene action and widget refreshes: an event must never be a
-   * consequence of a received action (a scene would loop), and the next poll
-   * still compares against the last POLLED state.
+   * Read a mailbox and publish its states. `emitEvents: false` is used by the
+   * scene action and the widget: an event must never be a consequence of a
+   * received action (a scene would loop), and the next poll still compares
+   * against the last POLLED state.
+   * @param {object} gladys
+   * @param {{ client: object, store: object, lastReads: Map<string, object> }} context
+   * @param {string} [externalId] optional when the account has a single mailbox
    */
-  async read(gladys, config, { emitEvents = true, fetchImpl } = {}) {
-    const ids = gladys.externalIds(DEVICE_TYPE, config.mailbox_id);
-    const state = await fetchMailbox(config, fetchImpl);
+  async read(gladys, { client, store, lastReads }, externalId, { emitEvents = true } = {}) {
+    const mailboxes = await client.listMailboxes();
+    let state;
+    if (externalId) {
+      state = mailboxes.find((m) => mailbox.deviceExternalId(gladys, m.id) === externalId);
+      if (!state) {
+        throw new SecurPostError('not_found');
+      }
+    } else if (mailboxes.length === 1) {
+      [state] = mailboxes;
+    } else {
+      throw new SecurPostError('choose_mailbox');
+    }
+
+    const ids = gladys.externalIds(DEVICE_TYPE, state.id);
+    const value = (key, number) => ({
+      device_feature_external_id: ids.feature(key),
+      state: Number(number),
+    });
     const states = [
-      { device_feature_external_id: ids.feature(FEATURE.MAIL), state: state.mailPresent ? 1 : 0 },
-      { device_feature_external_id: ids.feature(FEATURE.DOOR), state: state.doorOpen ? 1 : 0 },
+      value(FEATURE.MAIL, state.mailCount > 0),
+      value(FEATURE.COUNT, state.mailCount),
+      value(FEATURE.DOOR, state.doorOpen),
+      value(FEATURE.BATTERY_LOW, state.batteryLow),
     ];
     if (state.battery !== null) {
+      states.push(value(FEATURE.BATTERY, state.battery));
+    }
+    if (state.content !== null) {
       states.push({
-        device_feature_external_id: ids.feature(FEATURE.BATTERY),
-        state: state.battery,
+        device_feature_external_id: ids.feature(FEATURE.CONTENT),
+        text: state.content,
       });
     }
     await gladys.publishStates(states);
-    lastRead = { ...state, at: new Date().toISOString() };
+    lastReads.set(ids.device, { ...state, at: new Date().toISOString() });
 
     if (emitEvents) {
-      const before = lastPolled.get(config.mailbox_id);
-      lastPolled.set(config.mailbox_id, {
-        mailPresent: state.mailPresent,
+      const triggers = transitions(store.get(state.id), state);
+      await store.set(state.id, {
+        mailCount: state.mailCount,
         batteryLow: state.batteryLow,
         disconnected: state.disconnected,
       });
-      // First poll after a start: no baseline, so no event.
-      if (before !== undefined) {
-        const data = { device: ids.device };
-        if (state.battery !== null) {
-          data.battery = state.battery;
-        }
-        const triggers = [];
-        if (before.mailPresent !== state.mailPresent) {
-          triggers.push(state.mailPresent ? MAIL_DELIVERED_TRIGGER : MAILBOX_EMPTIED_TRIGGER);
-        }
-        // Only the bad transition fires: recovering is not an alert.
-        if (!before.batteryLow && state.batteryLow) {
-          triggers.push(BATTERY_LOW_TRIGGER);
-        }
-        if (!before.disconnected && state.disconnected) {
-          triggers.push(MAILBOX_DISCONNECTED_TRIGGER);
-        }
-        for (const trigger of triggers) {
-          logger.info(`Scene event ${trigger}`);
-          await gladys.publishSceneEvent(trigger, data);
-        }
+      for (const trigger of triggers) {
+        logger.info(`Scene event ${trigger}`);
+        await gladys.publishSceneEvent(trigger, {
+          device: ids.device,
+          ...mailbox.describe(state),
+        });
       }
     }
     return state;
   },
 
-  async onPoll(gladys, config) {
-    await mailbox.read(gladys, config);
+  /** Scene variables shared by the triggers and the scene action. */
+  describe(state) {
+    const data = { mail_count: state.mailCount };
+    // An unknown value is left out: 0 % would start a "battery low" scene.
+    if (state.battery !== null) {
+      data.battery = state.battery;
+    }
+    if (state.content !== null) {
+      data.content = state.content;
+    }
+    return data;
+  },
+
+  /** Badge of the device card: the box itself can lose the SecurPost cloud. */
+  transportOf(gladys, state) {
+    return {
+      external_id: mailbox.deviceExternalId(gladys, state.id),
+      transport: state.disconnected ? DEVICE_TRANSPORTS.UNREACHABLE : DEVICE_TRANSPORTS.CLOUD,
+    };
+  },
+
+  async onPoll(gladys, context, externalId) {
+    return mailbox.read(gladys, context, externalId);
   },
 };

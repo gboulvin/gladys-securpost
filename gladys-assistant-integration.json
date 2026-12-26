@@ -25,43 +25,43 @@
         "es": "Primeros pasos"
       },
       "description": {
-        "en": "Enter the API token and the id of your SecurPost mailbox. The integration reads it through the SecurPost cloud.",
-        "fr": "Saisissez le jeton d'API et l'identifiant de votre boîte SecurPost. L'intégration la lit via le cloud SecurPost.",
-        "de": "Geben Sie das API-Token und die ID Ihres SecurPost-Briefkastens ein. Die Integration liest ihn über die SecurPost-Cloud.",
-        "es": "Indique el token de API y el id de su buzón SecurPost. La integración lo lee a través de la nube de SecurPost."
+        "en": "Enter a SecurPost access token: your mailboxes are then found automatically. SecurPost does not offer a sign-in for Gladys yet, and an access token expires: see the documentation.",
+        "fr": "Saisissez un jeton d'accès SecurPost : vos boîtes sont ensuite trouvées automatiquement. SecurPost ne propose pas encore de connexion pour Gladys, et un jeton d'accès expire : voir la documentation.",
+        "de": "Geben Sie ein SecurPost-Zugriffstoken ein: Ihre Briefkästen werden dann automatisch gefunden. SecurPost bietet noch keine Anmeldung für Gladys an, und ein Zugriffstoken läuft ab: siehe Dokumentation.",
+        "es": "Indique un token de acceso de SecurPost: sus buzones se encuentran automáticamente. SecurPost aún no ofrece un inicio de sesión para Gladys y un token de acceso caduca: consulte la documentación."
       }
     },
     {
       "key": "api_token",
       "type": "secret",
       "label": {
-        "en": "API token",
-        "fr": "Jeton d'API",
-        "de": "API-Token",
-        "es": "Token de API"
+        "en": "Access token",
+        "fr": "Jeton d'accès",
+        "de": "Zugriffstoken",
+        "es": "Token de acceso"
       },
       "description": {
-        "en": "Personal token from your SecurPost account.",
-        "fr": "Jeton personnel de votre compte SecurPost.",
-        "de": "Persönliches Token Ihres SecurPost-Kontos.",
-        "es": "Token personal de su cuenta SecurPost."
+        "en": "Temporary access token of the SecurPost API. It has to be replaced when it expires.",
+        "fr": "Jeton d'accès temporaire à l'API SecurPost. Il faut le remplacer quand il expire.",
+        "de": "Temporäres Zugriffstoken der SecurPost-API. Es muss nach Ablauf ersetzt werden.",
+        "es": "Token de acceso temporal de la API de SecurPost. Hay que sustituirlo cuando caduca."
       },
-      "required": true
+      "required": false
     },
     {
       "key": "mailbox_id",
       "type": "string",
       "label": {
-        "en": "Mailbox id",
-        "fr": "Identifiant de la boîte",
-        "de": "Briefkasten-ID",
-        "es": "Id del buzón"
+        "en": "Only this mailbox (id)",
+        "fr": "Uniquement cette boîte (identifiant)",
+        "de": "Nur dieser Briefkasten (ID)",
+        "es": "Solo este buzón (id)"
       },
       "description": {
-        "en": "Identifier of your mailbox in SecurPost. Changing it creates a new device in Gladys.",
-        "fr": "Identifiant de votre boîte dans SecurPost. Le modifier crée un nouvel appareil dans Gladys.",
-        "de": "Kennung Ihres Briefkastens in SecurPost. Eine Änderung erstellt ein neues Gerät in Gladys.",
-        "es": "Identificador de su buzón en SecurPost. Cambiarlo crea un nuevo dispositivo en Gladys."
+        "en": "Optional. Leave empty to find every mailbox of your account.",
+        "fr": "Facultatif. Laissez vide pour trouver toutes les boîtes de votre compte.",
+        "de": "Optional. Leer lassen, um alle Briefkästen Ihres Kontos zu finden.",
+        "es": "Opcional. Déjelo vacío para encontrar todos los buzones de su cuenta."
       },
       "placeholder": {
         "en": "e.g. mb-12345",
@@ -69,7 +69,7 @@
         "de": "z. B. mb-12345",
         "es": "p. ej. mb-12345"
       },
-      "required": true
+      "required": false
     },
     {
       "key": "api_url",
@@ -148,6 +148,36 @@
             "de": "Briefkasten",
             "es": "Buzón"
           }
+        },
+        {
+          "key": "content",
+          "type": "multi_select",
+          "label": {
+            "en": "Content",
+            "fr": "Contenu",
+            "de": "Inhalt",
+            "es": "Contenido"
+          },
+          "options": [
+            {
+              "value": "letter",
+              "label": {
+                "en": "Letter",
+                "fr": "Lettre",
+                "de": "Brief",
+                "es": "Carta"
+              }
+            },
+            {
+              "value": "parcel",
+              "label": {
+                "en": "Parcel",
+                "fr": "Colis",
+                "de": "Paket",
+                "es": "Paquete"
+              }
+            }
+          ]
         }
       ],
       "variables": [
@@ -159,6 +189,26 @@
             "fr": "Batterie (%)",
             "de": "Batterie (%)",
             "es": "Batería (%)"
+          }
+        },
+        {
+          "key": "mail_count",
+          "type": "number",
+          "label": {
+            "en": "Mail waiting",
+            "fr": "Courriers en attente",
+            "de": "Wartende Post",
+            "es": "Correos en espera"
+          }
+        },
+        {
+          "key": "content",
+          "type": "string",
+          "label": {
+            "en": "Content (letter, parcel, empty, unknown)",
+            "fr": "Contenu (letter, parcel, empty, unknown)",
+            "de": "Inhalt (letter, parcel, empty, unknown)",
+            "es": "Contenido (letter, parcel, empty, unknown)"
           }
         }
       ]
@@ -200,6 +250,26 @@
             "de": "Batterie (%)",
             "es": "Batería (%)"
           }
+        },
+        {
+          "key": "mail_count",
+          "type": "number",
+          "label": {
+            "en": "Mail waiting",
+            "fr": "Courriers en attente",
+            "de": "Wartende Post",
+            "es": "Correos en espera"
+          }
+        },
+        {
+          "key": "content",
+          "type": "string",
+          "label": {
+            "en": "Content (letter, parcel, empty, unknown)",
+            "fr": "Contenu (letter, parcel, empty, unknown)",
+            "de": "Inhalt (letter, parcel, empty, unknown)",
+            "es": "Contenido (letter, parcel, empty, unknown)"
+          }
         }
       ]
     },
@@ -239,6 +309,26 @@
             "fr": "Batterie (%)",
             "de": "Batterie (%)",
             "es": "Batería (%)"
+          }
+        },
+        {
+          "key": "mail_count",
+          "type": "number",
+          "label": {
+            "en": "Mail waiting",
+            "fr": "Courriers en attente",
+            "de": "Wartende Post",
+            "es": "Correos en espera"
+          }
+        },
+        {
+          "key": "content",
+          "type": "string",
+          "label": {
+            "en": "Content (letter, parcel, empty, unknown)",
+            "fr": "Contenu (letter, parcel, empty, unknown)",
+            "de": "Inhalt (letter, parcel, empty, unknown)",
+            "es": "Contenido (letter, parcel, empty, unknown)"
           }
         }
       ]
@@ -280,6 +370,26 @@
             "de": "Batterie (%)",
             "es": "Batería (%)"
           }
+        },
+        {
+          "key": "mail_count",
+          "type": "number",
+          "label": {
+            "en": "Mail waiting",
+            "fr": "Courriers en attente",
+            "de": "Wartende Post",
+            "es": "Correos en espera"
+          }
+        },
+        {
+          "key": "content",
+          "type": "string",
+          "label": {
+            "en": "Content (letter, parcel, empty, unknown)",
+            "fr": "Contenu (letter, parcel, empty, unknown)",
+            "de": "Inhalt (letter, parcel, empty, unknown)",
+            "es": "Contenido (letter, parcel, empty, unknown)"
+          }
         }
       ]
     }
@@ -299,6 +409,25 @@
         "de": "Liest den Briefkasten jetzt und gibt zurück, ob Post vorhanden ist.",
         "es": "Lee el buzón ahora e indica si hay correo."
       },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Mailbox",
+            "fr": "Boîte aux lettres",
+            "de": "Briefkasten",
+            "es": "Buzón"
+          },
+          "description": {
+            "en": "Only needed with several mailboxes.",
+            "fr": "Utile seulement avec plusieurs boîtes.",
+            "de": "Nur bei mehreren Briefkästen nötig.",
+            "es": "Solo necesario con varios buzones."
+          }
+        }
+      ],
       "timeout_seconds": 30,
       "outputs": [
         {
@@ -330,6 +459,26 @@
             "de": "Batterie (%)",
             "es": "Batería (%)"
           }
+        },
+        {
+          "key": "mail_count",
+          "type": "number",
+          "label": {
+            "en": "Mail waiting",
+            "fr": "Courriers en attente",
+            "de": "Wartende Post",
+            "es": "Correos en espera"
+          }
+        },
+        {
+          "key": "content",
+          "type": "string",
+          "label": {
+            "en": "Content (letter, parcel, empty, unknown)",
+            "fr": "Contenu (letter, parcel, empty, unknown)",
+            "de": "Inhalt (letter, parcel, empty, unknown)",
+            "es": "Contenido (letter, parcel, empty, unknown)"
+          }
         }
       ]
     }
@@ -344,13 +493,26 @@
         "es": "Buzón"
       },
       "description": {
-        "en": "Mail presence, battery level and a refresh button.",
-        "fr": "Présence de courrier, batterie et bouton d'actualisation.",
-        "de": "Post-Anzeige, Batteriestand und Aktualisieren-Schaltfläche.",
-        "es": "Presencia de correo, batería y botón de actualización."
+        "en": "Mail waiting, battery level and a refresh button.",
+        "fr": "Courriers en attente, batterie et bouton d'actualisation.",
+        "de": "Wartende Post, Batteriestand und Aktualisieren-Schaltfläche.",
+        "es": "Correos en espera, batería y botón de actualización."
       },
       "icon": "mail",
-      "action_timeout_seconds": 30
+      "action_timeout_seconds": 30,
+      "settings": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Mailbox",
+            "fr": "Boîte aux lettres",
+            "de": "Briefkasten",
+            "es": "Buzón"
+          }
+        }
+      ]
     }
   ]
 }
