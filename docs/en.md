@@ -1,6 +1,6 @@
 # SecurPost
 
-Connect your Securpost smart mailbox to Gladys
+Connect your SecurPost smart mailbox to Gladys
 
 ## Installation
 
@@ -10,11 +10,24 @@ Connect your Securpost smart mailbox to Gladys
 
 ## Configuration
 
-Open the **Configuration** tab of the integration and fill in the requested fields. Each field is explained on the screen. Save: the integration connects and shows its status.
+Open the **Configuration** tab and fill in:
+
+- **API token**: the personal token of your SecurPost account.
+- **Mailbox id**: the identifier of your mailbox in SecurPost. Changing it creates a new device.
+- **API address**: leave the default unless told otherwise.
+- **Refresh interval**: how often the mailbox is read (60 s minimum).
+
+Save, then use **Test the connection**. The integration works through the SecurPost cloud, so the mailbox needs an internet connection.
 
 ## Usage
 
-The devices found by the integration show up in Gladys. You can add them to your dashboards and use them in your scenes.
+Once configured, run a scan: the **SecurPost mailbox** device appears with three features: mail present, door open and battery. Add it to your dashboards.
+
+## Scenes and dashboards
+
+- **Triggers**: _Mail delivered_, _Mailbox emptied_, _Battery low_ and _Mailbox disconnected_, fired when the mailbox changes state (variable: `battery`).
+- **Action**: _Check the mailbox_ reads the mailbox now and returns `mail_present`, `door_open` and `battery`. It never fires a trigger itself.
+- **Widget**: _Mailbox_ shows the mail presence and the battery, with a refresh button.
 
 ## Help
 
