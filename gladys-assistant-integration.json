@@ -8,8 +8,8 @@
     "de": "Verbinden Sie Ihren SecurPost-Briefkasten mit Gladys",
     "es": "Conecte su buzón inteligente SecurPost a Gladys"
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/gboulvin/gladys-securpost:1.0.0",
+  "version": "1.1.0",
+  "docker_image": "ghcr.io/gboulvin/gladys-securpost:1.1.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-securpost/main/cover.png",
   "categories": ["notifications", "services"],

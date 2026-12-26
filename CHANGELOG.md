@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
 ### Added
 
 - Scene triggers `battery_low` and `mailbox_disconnected`, fired once when the SecurPost API reports a low battery or a lost connection.
@@ -23,4 +25,5 @@ the notes of the version's GitHub Release.
 
 - The template demo devices and the Open-Meteo example.
 
-[Unreleased]: https://github.com/gboulvin/gladys-securpost/commits/main
+[Unreleased]: https://github.com/gboulvin/gladys-securpost/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gboulvin/gladys-securpost/releases/tag/v1.1.0
