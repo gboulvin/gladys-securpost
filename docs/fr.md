@@ -25,7 +25,7 @@ Une fois configurée, lancez une recherche : l'appareil **SecurPost mailbox** ap
 
 ## Scènes et tableaux de bord
 
-- **Déclencheurs** : _Courrier reçu_ et _Boîte vidée_, émis quand la boîte change d'état (variable : `battery`).
+- **Déclencheurs** : _Courrier reçu_, _Boîte vidée_, _Batterie faible_ et _Boîte déconnectée_, émis quand la boîte change d'état (variable : `battery`).
 - **Action** : _Relever la boîte_ lit la boîte maintenant et renvoie `mail_present`, `door_open` et `battery`. Elle n'émet jamais de déclencheur.
 - **Widget** : _Boîte aux lettres_ affiche la présence de courrier et la batterie, avec un bouton d'actualisation.
 

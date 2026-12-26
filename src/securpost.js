@@ -43,6 +43,8 @@ export async function fetchMailbox(config, fetchImpl = fetch) {
       device.battery?.level != null && Number.isFinite(battery)
         ? Math.min(100, Math.max(0, Math.round(battery)))
         : null,
+    disconnected: device.disconnected === true,
+    batteryLow: device.battery?.low === true,
     lastEventAt:
       typeof device.lastEvent?.createdAt === 'string' ? device.lastEvent.createdAt : null,
   };

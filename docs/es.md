@@ -25,7 +25,7 @@ Una vez configurada, lance una búsqueda: aparece el dispositivo **SecurPost mai
 
 ## Escenas y paneles
 
-- **Disparadores**: _Correo recibido_ y _Buzón vaciado_, emitidos cuando el buzón cambia de estado (variable: `battery`).
+- **Disparadores**: _Correo recibido_, _Buzón vaciado_, _Batería baja_ y _Buzón desconectado_, emitidos cuando el buzón cambia de estado (variable: `battery`).
 - **Acción**: _Revisar el buzón_ lee el buzón ahora y devuelve `mail_present`, `door_open` y `battery`. Nunca emite un disparador.
 - **Widget**: _Buzón_ muestra la presencia de correo y la batería, con un botón de actualización.
 

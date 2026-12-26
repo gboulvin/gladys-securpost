@@ -25,7 +25,7 @@ Once configured, run a scan: the **SecurPost mailbox** device appears with three
 
 ## Scenes and dashboards
 
-- **Triggers**: _Mail delivered_ and _Mailbox emptied_, fired when the mailbox changes state (variable: `battery`).
+- **Triggers**: _Mail delivered_, _Mailbox emptied_, _Battery low_ and _Mailbox disconnected_, fired when the mailbox changes state (variable: `battery`).
 - **Action**: _Check the mailbox_ reads the mailbox now and returns `mail_present`, `door_open` and `battery`. It never fires a trigger itself.
 - **Widget**: _Mailbox_ shows the mail presence and the battery, with a refresh button.
 

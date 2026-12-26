@@ -97,3 +97,22 @@ test('the poller skips a poll that is not due', async () => {
     mailbox.onPoll = original;
   }
 });
+
+test('battery_low and mailbox_disconnected fire once, on the transition', async () => {
+  const gladys = createFakeGladys();
+  const read = (patch) => {
+    const body = devicesBody({});
+    Object.assign(body[0], patch);
+    return mailbox.read(gladys, config, { fetchImpl: fakeFetch(body) });
+  };
+  await read({});
+  await read({ battery: { level: 8, low: true } });
+  await read({ battery: { level: 7, low: true } });
+  await read({ disconnected: true });
+  await read({ disconnected: true });
+  await read({ disconnected: false });
+  assert.deepEqual(
+    gladys.fake.sceneEvents.map((e) => e.key),
+    ['battery_low', 'mailbox_disconnected'],
+  );
+});

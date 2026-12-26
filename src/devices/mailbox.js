@@ -20,8 +20,11 @@ export const FEATURE = { MAIL: 'mail', DOOR: 'door', BATTERY: 'battery' };
 // Scene trigger keys, declared in the manifest. Keys are forever.
 export const MAIL_DELIVERED_TRIGGER = 'mail_delivered';
 export const MAILBOX_EMPTIED_TRIGGER = 'mailbox_emptied';
+export const BATTERY_LOW_TRIGGER = 'battery_low';
+export const MAILBOX_DISCONNECTED_TRIGGER = 'mailbox_disconnected';
 
 // Last state seen by a poll, per mailbox: events fire on a TRANSITION only.
+// { mailPresent, batteryLow, disconnected }
 const lastPolled = new Map();
 // Last read of any kind (poll, refresh), for the widget.
 let lastRead = null;
@@ -37,7 +40,12 @@ export function resetMailboxState() {
 
 export const mailbox = {
   key: DEVICE_TYPE,
-  sceneTriggers: [MAIL_DELIVERED_TRIGGER, MAILBOX_EMPTIED_TRIGGER],
+  sceneTriggers: [
+    MAIL_DELIVERED_TRIGGER,
+    MAILBOX_EMPTIED_TRIGGER,
+    BATTERY_LOW_TRIGGER,
+    MAILBOX_DISCONNECTED_TRIGGER,
+  ],
 
   // The platform id is the mailbox id the user copied from SecurPost.
   deviceExternalId(gladys, config) {
@@ -130,16 +138,32 @@ export const mailbox = {
 
     if (emitEvents) {
       const before = lastPolled.get(config.mailbox_id);
-      lastPolled.set(config.mailbox_id, state.mailPresent);
+      lastPolled.set(config.mailbox_id, {
+        mailPresent: state.mailPresent,
+        batteryLow: state.batteryLow,
+        disconnected: state.disconnected,
+      });
       // First poll after a start: no baseline, so no event.
-      if (before !== undefined && before !== state.mailPresent) {
-        const trigger = state.mailPresent ? MAIL_DELIVERED_TRIGGER : MAILBOX_EMPTIED_TRIGGER;
-        logger.info(`Scene event ${trigger}`);
+      if (before !== undefined) {
         const data = { device: ids.device };
         if (state.battery !== null) {
           data.battery = state.battery;
         }
-        await gladys.publishSceneEvent(trigger, data);
+        const triggers = [];
+        if (before.mailPresent !== state.mailPresent) {
+          triggers.push(state.mailPresent ? MAIL_DELIVERED_TRIGGER : MAILBOX_EMPTIED_TRIGGER);
+        }
+        // Only the bad transition fires: recovering is not an alert.
+        if (!before.batteryLow && state.batteryLow) {
+          triggers.push(BATTERY_LOW_TRIGGER);
+        }
+        if (!before.disconnected && state.disconnected) {
+          triggers.push(MAILBOX_DISCONNECTED_TRIGGER);
+        }
+        for (const trigger of triggers) {
+          logger.info(`Scene event ${trigger}`);
+          await gladys.publishSceneEvent(trigger, data);
+        }
       }
     }
     return state;

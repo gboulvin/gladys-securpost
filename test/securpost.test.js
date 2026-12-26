@@ -13,6 +13,8 @@ test('fetchMailbox parses the device list and sends the token as a Bearer', asyn
     mailPresent: true,
     doorOpen: true,
     battery: 87,
+    disconnected: false,
+    batteryLow: false,
     lastEventAt: '2026-01-01T10:00:00Z',
   });
   assert.match(f.calls[0].url, /\/integrations\/v1\/devices$/);

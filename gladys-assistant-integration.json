@@ -202,6 +202,86 @@
           }
         }
       ]
+    },
+    {
+      "key": "battery_low",
+      "label": {
+        "en": "Battery low",
+        "fr": "Batterie faible",
+        "de": "Batterie schwach",
+        "es": "Batería baja"
+      },
+      "description": {
+        "en": "The battery of your SecurPost mailbox is running low.",
+        "fr": "La batterie de votre boîte SecurPost est faible.",
+        "de": "Die Batterie Ihres SecurPost-Briefkastens ist schwach.",
+        "es": "La batería de su buzón SecurPost está baja."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Mailbox",
+            "fr": "Boîte aux lettres",
+            "de": "Briefkasten",
+            "es": "Buzón"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "battery",
+          "type": "number",
+          "label": {
+            "en": "Battery (%)",
+            "fr": "Batterie (%)",
+            "de": "Batterie (%)",
+            "es": "Batería (%)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "mailbox_disconnected",
+      "label": {
+        "en": "Mailbox disconnected",
+        "fr": "Boîte déconnectée",
+        "de": "Briefkasten getrennt",
+        "es": "Buzón desconectado"
+      },
+      "description": {
+        "en": "Your SecurPost mailbox lost its connection to the SecurPost cloud.",
+        "fr": "Votre boîte SecurPost a perdu sa connexion au cloud SecurPost.",
+        "de": "Ihr SecurPost-Briefkasten hat die Verbindung zur SecurPost-Cloud verloren.",
+        "es": "Su buzón SecurPost ha perdido la conexión con la nube SecurPost."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Mailbox",
+            "fr": "Boîte aux lettres",
+            "de": "Briefkasten",
+            "es": "Buzón"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "battery",
+          "type": "number",
+          "label": {
+            "en": "Battery (%)",
+            "fr": "Batterie (%)",
+            "de": "Batterie (%)",
+            "es": "Batería (%)"
+          }
+        }
+      ]
     }
   ],
   "scene_actions": [

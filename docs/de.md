@@ -25,7 +25,7 @@ Starten Sie nach der Konfiguration eine Suche: Das Gerät **SecurPost mailbox** 
 
 ## Szenen und Dashboards
 
-- **Auslöser**: _Post eingegangen_ und _Briefkasten geleert_, ausgelöst bei einer Zustandsänderung (Variable: `battery`).
+- **Auslöser**: _Post eingegangen_, _Briefkasten geleert_, _Batterie schwach_ und _Briefkasten getrennt_, ausgelöst bei einer Zustandsänderung (Variable: `battery`).
 - **Aktion**: _Briefkasten prüfen_ liest den Briefkasten sofort und liefert `mail_present`, `door_open` und `battery`. Sie löst selbst nie einen Auslöser aus.
 - **Widget**: _Briefkasten_ zeigt Post-Anzeige und Batterie mit einer Aktualisieren-Schaltfläche.
 
