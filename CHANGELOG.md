@@ -12,6 +12,13 @@ the notes of the version's GitHub Release.
 
 ### Added
 
-- First version of the SecurPost integration, created from the Gladys JavaScript template.
+- SecurPost smart mailbox device (mail present, door open, battery), read through the SecurPost cloud.
+- Scene triggers `mail_delivered` and `mailbox_emptied`, scene action `refresh_mailbox`, dashboard widget `mailbox_status`.
+- "Test the connection" action, manifest texts and documentation in English, French, German and Spanish.
+- Cover image drawn for the integration.
+
+### Removed
+
+- The template demo devices and the Open-Meteo example.
 
 [Unreleased]: https://github.com/gboulvin/gladys-securpost/commits/main
