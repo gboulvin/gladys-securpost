@@ -1,46 +1,60 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchMailbox } from '../src/securpost.js';
-import { normalizeConfig } from '../src/config.js';
-import { fakeFetch, devicesBody, CONFIG_VALUES } from './helpers.js';
+import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
+import { createClient } from '../src/securpost.js';
+import { createSession } from '../src/session.js';
+import { fakeCloud } from './helpers.js';
 
-const config = normalizeConfig(CONFIG_VALUES);
+function clientOf(cloud) {
+  const gladys = createFakeGladys();
+  gladys.config = { api_token: 'tok' };
+  return createClient(gladys, createSession(gladys, cloud), cloud);
+}
 
-test('fetchMailbox parses the device list and sends the token as a Bearer', async () => {
-  const f = fakeFetch(devicesBody({ mail: true, door: true, battery: 87.4 }));
-  const state = await fetchMailbox(config, f);
-  assert.deepEqual(state, {
-    mailPresent: true,
-    doorOpen: true,
-    battery: 87,
-    disconnected: false,
-    batteryLow: false,
-    lastEventAt: '2026-01-01T10:00:00Z',
-  });
-  assert.match(f.calls[0].url, /\/integrations\/v1\/devices$/);
-  assert.equal(f.calls[0].options.headers.Authorization, 'Bearer tok');
+test('the list is parsed and the token sent as a Bearer', async () => {
+  const cloud = fakeCloud({ count: 2, content: 'PARCEL', door: true, battery: 87.4 });
+  assert.deepEqual(await clientOf(cloud).listMailboxes(), [
+    {
+      id: 'mb-1',
+      name: 'Home',
+      mailCount: 2,
+      content: 'parcel',
+      doorOpen: true,
+      battery: 87,
+      batteryLow: false,
+      disconnected: false,
+    },
+  ]);
+  assert.deepEqual(cloud.apiCalls, [
+    { url: 'https://api.securpost.app/integrations/v1/devices', token: 'tok' },
+  ]);
 });
 
-test('a missing battery is null and out-of-range values are clamped', async () => {
-  const noBattery = devicesBody();
-  noBattery[0].battery = { level: null, low: false };
-  assert.equal((await fetchMailbox(config, fakeFetch(noBattery))).battery, null);
-  assert.equal((await fetchMailbox(config, fakeFetch(devicesBody({ battery: 250 })))).battery, 100);
+test('missing and out-of-range values are handled', async () => {
+  const cloud = fakeCloud({ battery: null, name: null }, { id: 'mb-2', battery: 250 });
+  cloud.mailboxes[0].lastEvent = null;
+  const [first, second] = await clientOf(cloud).listMailboxes();
+  assert.equal(first.battery, null);
+  assert.equal(first.name, '');
+  assert.equal(first.content, null);
+  assert.equal(first.doorOpen, false);
+  assert.equal(second.battery, 100);
 });
 
-test('a device without event reads as door closed', async () => {
-  const body = devicesBody();
-  body[0].lastEvent = null;
-  const state = await fetchMailbox(config, fakeFetch(body));
-  assert.equal(state.doorOpen, false);
-  assert.equal(state.lastEventAt, null);
-});
-
-test('errors are explicit and never contain the token', async () => {
-  await assert.rejects(fetchMailbox(config, fakeFetch([], 401)), /refused the API token/);
-  await assert.rejects(fetchMailbox(config, fakeFetch([])), /not found/);
-  await assert.rejects(
-    fetchMailbox(config, fakeFetch([], 500)),
-    (e) => /500/.test(e.message) && !e.message.includes('tok'),
-  );
+test('errors have a code and never contain the token', async () => {
+  const cloud = fakeCloud({});
+  const failure = async (code) =>
+    assert.rejects(
+      clientOf(cloud).listMailboxes(),
+      (e) => e.code === code && !/\btok\b/.test(e.message),
+    );
+  cloud.status = 401;
+  await failure('auth');
+  cloud.status = 500;
+  await failure('unavailable');
+  cloud.status = 200;
+  cloud.mailboxes = { error: 'x' };
+  await failure('unavailable');
+  cloud.networkError = true;
+  await failure('unavailable');
 });

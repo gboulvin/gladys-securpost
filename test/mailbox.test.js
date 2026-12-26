@@ -1,118 +1,109 @@
-import { test, beforeEach } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import {
-  DEVICE_BLUEPRINTS,
-  buildDiscoveredDevices,
-  createPoller,
-  findBlueprintByDevice,
-} from '../src/devices/index.js';
-import { mailbox, resetMailboxState } from '../src/devices/mailbox.js';
-import { normalizeConfig } from '../src/config.js';
-import { fakeFetch, devicesBody, CONFIG_VALUES } from './helpers.js';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startApp, addDevices, fakeCloud, apiMailbox } from './helpers.js';
 
-const config = normalizeConfig(CONFIG_VALUES);
-const state = (mail) => devicesBody({ mail });
+const CONFIG = { api_token: 'tok', poll_frequency: 60 };
 
-beforeEach(() => resetMailboxState());
+/** Polls the device after each change of the mailbox; returns the events fired. */
+async function play(t, steps, options = {}) {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const cloud = fakeCloud(steps[0]);
+  const gladys = await startApp(cloud, { config: CONFIG, ...options });
+  const [device] = await addDevices(gladys);
+  for (const step of steps) {
+    cloud.mailboxes = [apiMailbox(step)];
+    assert.equal((await gladys.fake.poll(device)).success, true);
+    t.mock.timers.tick(60_000);
+  }
+  return { gladys, device, cloud, keys: gladys.fake.sceneEvents.map((e) => e.key) };
+}
 
-test('nothing is discovered until the mailbox is configured', () => {
-  assert.deepEqual(buildDiscoveredDevices(createFakeGladys(), normalizeConfig()), []);
-});
-
-test('Gladys accepts the discovery payload, with every required column', async () => {
-  const gladys = createFakeGladys();
-  const devices = buildDiscoveredDevices(gladys, config);
-  assert.equal(devices.length, DEVICE_BLUEPRINTS.length);
-  await gladys.publishDiscoveredDevices(devices);
-  for (const feature of devices.flatMap((d) => d.features)) {
+test('the discovered device has every required column and the name of the mailbox', async () => {
+  const gladys = await startApp(fakeCloud({}));
+  const [device] = gladys.fake.discoveredDevices;
+  assert.equal(device.external_id, gladys.externalIds('mailbox', 'mb-1').device);
+  assert.equal(device.name, 'Home');
+  for (const feature of device.features) {
     for (const key of ['name', 'min', 'max', 'read_only', 'has_feedback']) {
       assert.notEqual(feature[key], undefined, `${feature.external_id}: ${key}`);
     }
-    assert.ok(feature.min <= feature.max);
   }
 });
 
-test('the external id is built from the mailbox id', () => {
-  const gladys = createFakeGladys();
-  const [device] = buildDiscoveredDevices(gladys, config);
-  assert.equal(device.external_id, gladys.externalIds('mailbox', 'mb-1').device);
-  assert.equal(findBlueprintByDevice(gladys, device, config), mailbox);
-});
-
-test('a poll publishes the states and fires no event the first time', async () => {
-  const gladys = createFakeGladys();
-  await mailbox.read(gladys, config, { fetchImpl: fakeFetch(state(true)) });
-  assert.equal(gladys.fake.states.length, 3);
-  assert.equal(gladys.fake.sceneEvents.length, 0);
-});
-
-test('events fire on the transitions only', async () => {
-  const gladys = createFakeGladys();
-  const read = (mail) => mailbox.read(gladys, config, { fetchImpl: fakeFetch(state(mail)) });
-  await read(false);
-  await read(false);
-  await read(true);
-  await read(true);
-  await read(false);
-  assert.deepEqual(
-    gladys.fake.sceneEvents.map((e) => e.key),
-    ['mail_delivered', 'mailbox_emptied'],
-  );
-});
-
-test('a refresh without events leaves the next poll to detect the change', async () => {
-  const gladys = createFakeGladys();
-  await mailbox.read(gladys, config, { fetchImpl: fakeFetch(state(false)) });
-  await mailbox.read(gladys, config, { emitEvents: false, fetchImpl: fakeFetch(state(true)) });
-  assert.equal(gladys.fake.sceneEvents.length, 0);
-  await mailbox.read(gladys, config, { fetchImpl: fakeFetch(state(true)) });
-  assert.equal(gladys.fake.sceneEvents.length, 1);
-});
-
-test('test_connection answers in four languages', async () => {
-  const message = await mailbox.actions.test_connection(createFakeGladys(), {
-    config,
-    fetchImpl: fakeFetch(state(true)),
+test('mailbox_id restricts the discovery to one mailbox', async () => {
+  const gladys = await startApp(fakeCloud({}, { id: 'mb-2' }), {
+    config: { ...CONFIG, mailbox_id: 'mb-2' },
   });
-  for (const lang of ['en', 'fr', 'de', 'es']) {
-    assert.ok(message[lang]);
-  }
+  assert.equal(gladys.fake.discoveredDevices.length, 1);
+  assert.match(gladys.fake.discoveredDevices[0].external_id, /mb-2$/);
 });
 
-test('the poller skips a poll that is not due', async () => {
-  const gladys = createFakeGladys();
-  const [device] = buildDiscoveredDevices(gladys, config);
-  const poll = createPoller();
-  const original = mailbox.onPoll;
-  let reads = 0;
-  mailbox.onPoll = async () => {
-    reads += 1;
-  };
-  try {
-    assert.equal(await poll(gladys, device, config), true);
-    assert.equal(await poll(gladys, device, config), false);
-    assert.equal(reads, 1);
-  } finally {
-    mailbox.onPoll = original;
-  }
+test('a poll publishes every feature, and no event the first time', async (t) => {
+  const { gladys, device, keys } = await play(t, [{ count: 2, content: 'PARCEL', low: true }]);
+  const last = (key) => gladys.fake.lastState(`${device.external_id}:${key}`);
+  assert.equal(last('mail'), 1);
+  assert.equal(last('count'), 2);
+  assert.equal(last('content'), 'parcel');
+  assert.equal(last('door'), 0);
+  assert.equal(last('battery'), 90);
+  assert.equal(last('battery_low'), 1);
+  assert.deepEqual(keys, []);
 });
 
-test('battery_low and mailbox_disconnected fire once, on the transition', async () => {
-  const gladys = createFakeGladys();
-  const read = (patch) => {
-    const body = devicesBody({});
-    Object.assign(body[0], patch);
-    return mailbox.read(gladys, config, { fetchImpl: fakeFetch(body) });
-  };
-  await read({});
-  await read({ battery: { level: 8, low: true } });
-  await read({ battery: { level: 7, low: true } });
-  await read({ disconnected: true });
-  await read({ disconnected: true });
-  await read({ disconnected: false });
-  assert.deepEqual(
-    gladys.fake.sceneEvents.map((e) => e.key),
-    ['battery_low', 'mailbox_disconnected'],
-  );
+test('every delivery fires, even in a box that was not emptied', async (t) => {
+  const { keys } = await play(t, [
+    { count: 0 },
+    { count: 1 },
+    { count: 1 },
+    { count: 2 },
+    { count: 0 },
+    { count: 0 },
+  ]);
+  assert.deepEqual(keys, ['mail_delivered', 'mail_delivered', 'mailbox_emptied']);
+});
+
+test('taking a part of the mail is neither a delivery nor an emptied box', async (t) => {
+  const { keys } = await play(t, [{ count: 3 }, { count: 1 }]);
+  assert.deepEqual(keys, []);
+});
+
+test('battery_low and mailbox_disconnected fire once, on the bad transition', async (t) => {
+  const { keys } = await play(t, [
+    {},
+    { low: true },
+    { low: true },
+    { disconnected: true },
+    { disconnected: true },
+    {},
+  ]);
+  assert.deepEqual(keys, ['battery_low', 'mailbox_disconnected']);
+});
+
+test('a delivery made while the integration restarts is noticed', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'securpost-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const statePath = join(dir, 'mailboxes.json');
+  await play(t, [{ count: 0 }], { statePath });
+  assert.equal(JSON.parse(await readFile(statePath, 'utf8'))['mb-1'].mailCount, 0);
+  t.mock.timers.reset();
+  const { keys } = await play(t, [{ count: 1 }], { statePath });
+  assert.deepEqual(keys, ['mail_delivered']);
+});
+
+test('a damaged state file or an unwritable folder does not stop the polls', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'securpost-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const statePath = join(dir, 'mailboxes.json');
+  await writeFile(statePath, '{oops');
+  assert.deepEqual((await play(t, [{ count: 0 }, { count: 1 }], { statePath })).keys, [
+    'mail_delivered',
+  ]);
+  t.mock.timers.reset();
+  const missing = join(dir, 'missing', 'mailboxes.json');
+  assert.deepEqual((await play(t, [{ count: 0 }, { count: 1 }], { statePath: missing })).keys, [
+    'mail_delivered',
+  ]);
 });

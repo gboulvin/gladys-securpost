@@ -7,10 +7,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { DEVICE_BLUEPRINTS, SCENE_TRIGGER_KEYS } from '../src/devices/index.js';
+import { ACTION_KEYS } from '../src/app.js';
+import { SCENE_TRIGGER_KEYS } from '../src/devices/index.js';
 import { SCENE_ACTIONS } from '../src/scenes.js';
 import { WIDGETS } from '../src/widgets.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
+import { OAUTH_CLIENT_ID } from '../src/session.js';
 
 const manifest = JSON.parse(
   await readFile(new URL('../gladys-assistant-integration.json', import.meta.url), 'utf8'),
@@ -28,9 +30,6 @@ const allFields = [
   ].flatMap((item) => item.fields ?? []),
   ...(manifest.widgets ?? []).flatMap((widget) => widget.settings ?? []),
 ];
-
-// Actions registered outside the blueprints (see index.js).
-const REGISTRY_LEVEL_ACTIONS = [];
 
 // Manifest fields older Gladys releases reject as unknown, with the first
 // release accepting them. The store validator refuses a manifest whose
@@ -58,13 +57,7 @@ function isAtLeast(version, required) {
 }
 
 test('every manifest action has a registered handler', () => {
-  const handled = new Set([
-    ...DEVICE_BLUEPRINTS.flatMap((bp) => Object.keys(bp.actions ?? {})),
-    ...REGISTRY_LEVEL_ACTIONS,
-  ]);
-  for (const action of manifest.actions ?? []) {
-    assert.ok(handled.has(action.key), `manifest action "${action.key}" has no handler`);
-  }
+  assert.deepEqual(keysOf(manifest.actions), ACTION_KEYS);
 });
 
 test('declaring catalog categories requires Gladys >= 4.86.0', () => {
@@ -222,4 +215,11 @@ test('every multi-language text of the manifest has en, fr, de and es', () => {
 
 test('SecurPost is cloud-only', () => {
   assert.deepEqual(manifest.transports, ['cloud']);
+});
+
+test('the "Connect" button is declared once SecurPost gave Gladys a client id', () => {
+  // Without a client id the button could only fail; with one, forgetting the
+  // field would leave the sign-in unreachable.
+  const declared = manifest.config_schema.some((f) => f.type === 'oauth2');
+  assert.equal(declared, OAUTH_CLIENT_ID !== '');
 });

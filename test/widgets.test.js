@@ -1,57 +1,53 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateWidgetContent } from '@gladysassistant/integration-sdk';
-import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { buildDiscoveredDevices } from '../src/devices/index.js';
-import { MAILBOX_STATUS_WIDGET, WIDGETS, refreshWidgets } from '../src/widgets.js';
-import { normalizeConfig } from '../src/config.js';
-import { fakeFetch, devicesBody, CONFIG_VALUES } from './helpers.js';
+import { startApp, addDevices, fakeCloud } from './helpers.js';
 
-const gladys = createFakeGladys();
-const config = normalizeConfig(CONFIG_VALUES);
-const widget = WIDGETS[MAILBOX_STATUS_WIDGET];
-const get = (cfg) =>
-  widget.get(gladys, { settings: {}, language: 'en', units: 'metric', config: cfg });
+const KEY = 'mailbox_status';
 
-test('the content is valid, configured or not', async () => {
-  assert.deepEqual(validateWidgetContent(await get(config)), []);
-  assert.deepEqual(validateWidgetContent(await get(normalizeConfig())), []);
+async function contentOf(gladys, settings = {}) {
+  const ack = await gladys.fake.widgetGet(KEY, { settings });
+  assert.equal(ack.success, true);
+  const content = ack.data.content ?? ack.data;
+  assert.deepEqual(validateWidgetContent(content), []);
+  return content;
+}
+
+test('without a token or a device, the widget says what to do', async () => {
+  const unconfigured = await startApp(fakeCloud({}), { config: {} });
+  assert.match((await contentOf(unconfigured)).components[0].text.en, /access token/);
+  const noDevice = await startApp(fakeCloud({}));
+  assert.match((await contentOf(noDevice)).components[0].text.en, /Discovery/);
 });
 
-test('the live tiles reference features the integration publishes', async () => {
-  const ids = new Set(
-    buildDiscoveredDevices(gladys, config).flatMap((d) => d.features.map((f) => f.external_id)),
+test('the live tiles show the features of the chosen mailbox', async () => {
+  const gladys = await startApp(fakeCloud({}, { id: 'mb-2' }));
+  const [home, office] = await addDevices(gladys);
+  const tiles = async (settings) =>
+    (await contentOf(gladys, settings)).components.flatMap((c) => c.device_feature ?? []);
+  const known = office.features.map((f) => f.external_id);
+  const chosen = await tiles({ device: office.external_id });
+  assert.equal(chosen.length, 2);
+  assert.ok(chosen.every((id) => known.includes(id)));
+  assert.ok((await tiles({})).every((id) => id.startsWith(home.external_id)));
+});
+
+test('the refresh button reads the mailbox, and the content follows', async () => {
+  const gladys = await startApp(fakeCloud({ count: 1, content: 'PARCEL', disconnected: true }));
+  await addDevices(gladys);
+  const button = (await contentOf(gladys)).components.find((c) => c.type === 'button');
+  const ack = await gladys.fake.widgetAction(KEY, button.action.key, {}, { settings: {} });
+  assert.equal(ack.success, true);
+  assert.ok(gladys.fake.states.length > 0);
+  const { items } = (await contentOf(gladys)).components.find((c) => c.type === 'status');
+  assert.deepEqual(
+    items.map((i) => i.value.fr ?? 'time'),
+    ['Colis', 'time', 'Déconnectée'],
   );
-  const tiles = (await get(config)).components.filter((c) => c.device_feature);
-  assert.ok(tiles.length > 0);
-  for (const tile of tiles) {
-    assert.ok(ids.has(tile.device_feature));
-  }
-});
-
-test('the refresh button reads the mailbox and answers a short toast', async () => {
-  const fresh = createFakeGladys();
-  const button = (await get(config)).components.find((c) => c.type === 'button');
-  const message = await widget.action(fresh, {
-    actionKey: button.action.key,
-    params: {},
-    settings: {},
-    config,
-    fetchImpl: fakeFetch(devicesBody({ mail: true })),
-  });
-  assert.ok(message.en && message.en.length <= 200);
-  assert.ok(fresh.fake.states.length > 0);
 });
 
 test('an unknown widget action fails', async () => {
-  await assert.rejects(
-    widget.action(gladys, { actionKey: 'x', params: {}, config }),
-    /Unknown widget action/,
-  );
-});
-
-test('refreshWidgets nudges every widget', () => {
-  const fresh = createFakeGladys();
-  refreshWidgets(fresh);
-  assert.deepEqual(fresh.fake.widgetRefreshes, Object.keys(WIDGETS));
+  const gladys = await startApp(fakeCloud({}));
+  const ack = await gladys.fake.widgetAction(KEY, 'x', {}, { settings: {} });
+  assert.equal(ack.success, false);
 });
